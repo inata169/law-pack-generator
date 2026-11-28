@@ -1,0 +1,577 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="e-Gov由来の法令データを取得し、NotebookLMに追加できるMarkdownを作成します。">
+  <title>法令パック生成ツール</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #162739;
+      --muted: #4e6072;
+      --line: #d7dfe7;
+      --paper: #fff;
+      --ground: #f1f4f7;
+      --navy: #183754;
+      --accent: #155a66;
+      --active: #e7f4f3;
+      --warning: #73501d;
+      --error: #903030;
+      font-family: system-ui, "Yu Gothic UI", "Hiragino Sans", Meiryo, sans-serif;
+      line-height: 1.6;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--ground); color: var(--ink); }
+    button, input { font: inherit; }
+    button { cursor: pointer; }
+    a { color: #155462; text-underline-offset: 0.19em; }
+    :focus-visible { outline: 3px solid #087e89; outline-offset: 4px; }
+    .wrap { width: min(1100px, calc(100% - 48px)); margin-inline: auto; }
+    header { background: var(--navy); color: white; padding: 47px 0 43px; }
+    h1 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.4rem); letter-spacing: 0.035em; }
+    header p { margin: 8px 0 0; color: #e1eaf1; }
+    main { padding-block: 30px 24px; }
+    .layout { display: grid; grid-template-columns: 1.08fr 1fr; gap: 20px; align-items: start; }
+    .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 24px; min-width: 0; }
+    h2 { margin: 0 0 16px; font-size: 1.18rem; }
+    .presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .presets button, .secondary {
+      border: 1px solid #b7c5d2; border-radius: 8px; background: white; color: var(--ink); min-height: 44px;
+      padding: 8px 11px; font-size: 0.88rem; font-weight: 650;
+    }
+    .presets button:hover, .secondary:hover { background: #f1f6f8; }
+    .presets button[aria-pressed="true"] { background: var(--active); border-color: var(--accent); color: #124c55; }
+    .selected { margin-top: 22px; }
+    .row-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .row-title h3 { margin: 0; font-size: 0.96rem; }
+    .small, small { color: var(--muted); font-size: 0.82rem; }
+    .laws, .output-list { list-style: none; margin: 8px 0 0; padding: 0; }
+    .law { display: flex; align-items: center; gap: 10px; justify-content: space-between; border-bottom: 1px solid #e7edf1; padding: 5px 0; min-width: 0; }
+    .law div { min-width: 0; }
+    .law .law-name { display: block; overflow-wrap: anywhere; font-weight: 620; }
+    .law small { display: block; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .remove { min-width: 44px; min-height: 44px; background: none; color: #435364; border: 0; border-radius: 8px; font-size: 1.3rem; }
+    .remove:hover { background: #edf1f5; }
+    .addition { margin-top: 22px; }
+    label, legend { font-size: 0.92rem; font-weight: 650; }
+    .field-row { display: flex; align-items: stretch; gap: 8px; margin-top: 6px; }
+    input[type="text"], input[type="number"] { min-height: 44px; padding: 8px 10px; border: 1px solid #aebdca; border-radius: 8px; color: var(--ink); background: white; font-size: 1rem; }
+    input[type="text"] { flex: 1; width: 0; }
+    input[type="number"] { display: block; width: 12em; max-width: 100%; margin-top: 6px; }
+    .field-note { margin: 6px 0 0; }
+    .field-note.error { color: var(--error); }
+    fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
+    legend { padding: 0; margin-bottom: 6px; }
+    .option { display: flex; gap: 9px; align-items: flex-start; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 7px; cursor: pointer; }
+    .option:has(input:checked) { border-color: var(--accent); background: var(--active); }
+    .option input { accent-color: var(--accent); margin: 6px 0 0; flex-shrink: 0; }
+    .option small { display: block; font-weight: 400; }
+    .limit-field { margin-top: 17px; }
+    .primary { border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: #fff; min-height: 48px; padding: 8px 14px; font-size: 0.95rem; font-weight: 700; width: 100%; margin-top: 19px; }
+    .primary:hover { background: #104b56; }
+    button:disabled, input:disabled, fieldset:disabled { opacity: 0.65; cursor: default; }
+    .status { margin-top: 11px; font-size: 0.88rem; }
+    .status:empty, .error-list:empty { display: none; }
+    .status[data-kind="error"], .error-list { color: var(--error); }
+    .error-list { padding-left: 1.2em; margin: 6px 0 0; font-size: 0.85rem; overflow-wrap: anywhere; }
+    .results { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 16px; }
+    .results h3 { font-size: 1rem; margin: 0; }
+    .output-list li { border-bottom: 1px solid #e7edf1; padding: 7px 0; }
+    .output-list a { display: inline-block; padding-block: 8px; font-weight: 650; overflow-wrap: anywhere; }
+    .output-list small { display: block; }
+    details { margin-top: 12px; font-size: 0.86rem; }
+    summary { cursor: pointer; min-height: 38px; font-weight: 650; }
+    .revision-list { margin: 0; padding-left: 1.2em; }
+    .revision-list li { margin: 6px 0; overflow-wrap: anywhere; }
+    .future { color: var(--warning); font-weight: 650; }
+    footer { padding-bottom: 28px; font-size: 0.83rem; color: var(--muted); }
+    footer p { margin: 0 0 5px; }
+    @media (max-width: 790px) {
+      .layout { grid-template-columns: minmax(0, 1fr); gap: 15px; }
+      .wrap { width: min(100% - 28px, 660px); }
+      header { padding: 28px 0; }
+      main { padding-top: 16px; }
+      .panel { padding: 17px; }
+    }
+    @media (max-width: 360px) { .presets button { padding-inline: 5px; font-size: 0.81rem; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>法令パック生成ツール</h1>
+      <p>法令を選び、NotebookLMに追加するMarkdownを作成します。</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <noscript><p>このツールの利用にはJavaScriptを有効にしてください。</p></noscript>
+    <div class="layout">
+      <section class="panel" aria-labelledby="selection-heading">
+        <h2 id="selection-heading">法令を選ぶ</h2>
+        <div class="presets" id="presets" role="group" aria-label="分野別の法令パック"></div>
+
+        <div class="selected">
+          <div class="row-title">
+            <h3>選択中の法令</h3>
+            <span class="small" id="law-count" aria-live="polite"></span>
+          </div>
+          <ul class="laws" id="laws"></ul>
+        </div>
+
+        <form class="addition" id="add-form">
+          <label for="law-input">法令を追加</label>
+          <div class="field-row">
+            <input id="law-input" type="text" placeholder="e-GovのURLまたは法令ID" required autocomplete="off" spellcheck="false" aria-describedby="add-status">
+            <button class="secondary" type="submit" id="add-button">追加</button>
+          </div>
+          <p class="field-note small" id="add-status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section class="panel" aria-labelledby="export-heading">
+        <h2 id="export-heading">Markdownを作成</h2>
+        <form id="export-form">
+          <fieldset id="branches">
+            <legend>取得する法令の版</legend>
+            <label class="option">
+              <input type="radio" name="branch" value="main" checked>
+              <span>施行済み <small>main ブランチ</small></span>
+            </label>
+            <label class="option">
+              <input type="radio" name="branch" value="upcoming">
+              <span>未施行の改正も含む <small>upcoming ブランチの各法令の最新収録版</small></span>
+            </label>
+          </fieldset>
+
+          <div class="limit-field">
+            <label for="limit">1ファイルの文字数上限</label>
+            <input id="limit" type="number" min="1000" max="300000" step="1" value="300000" required aria-describedby="limit-note">
+            <p class="field-note small" id="limit-note">上限を超える場合は複数のファイルに分割します。</p>
+          </div>
+          <button class="primary" id="generate" type="submit">Markdownを生成</button>
+        </form>
+        <div class="status" id="status" role="status" aria-atomic="true"></div>
+        <ul class="error-list" id="errors"></ul>
+
+        <div class="results" id="results" hidden>
+          <h3>ダウンロード</h3>
+          <ul class="output-list" id="output-list"></ul>
+          <details id="revision-details">
+            <summary>収録した法令と施行日</summary>
+            <ul class="revision-list" id="revisions"></ul>
+          </details>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="wrap">
+    <p>出典は <a href="https://laws.e-gov.go.jp/" target="_blank" rel="noopener noreferrer">e-Gov法令検索</a>（<a href="https://www.digital.go.jp/resources/open_data/public_data_license_v1.0" target="_blank" rel="noopener noreferrer">PDL1.0</a>）です。<a href="https://github.com/Kohei-Wada/houritsu" target="_blank" rel="noopener noreferrer">Kohei-Wada/houritsu</a> がMarkdown化した法令を取得します。</p>
+    <p>案件で参照する際は、適用時点の版をe-Govまたは官報で確認してください。</p>
+  </footer>
+
+  <script>
+    "use strict";
+
+    const repository = "Kohei-Wada/houritsu";
+    const rawBase = "https://raw.githubusercontent.com/" + repository;
+    const gitBase = "https://github.com/" + repository;
+    const officialBase = "https://laws.e-gov.go.jp/law/";
+    const presets = [
+      { title: "知財・特許紛争", filename: "04_知財_特許紛争パック", laws: [
+        ["334AC0000000121", "特許法"],
+        ["405AC0000000047", "不正競争防止法"],
+        ["129AC0000000089", "民法"],
+        ["419AC0000000128", "労働契約法"],
+      ] },
+      { title: "労働法", filename: "01_労働法パック", laws: [
+        ["322AC0000000049", "労働基準法"],
+        ["419AC0000000128", "労働契約法"],
+        ["324AC0000000174", "労働組合法"],
+        ["347AC0000000057", "労働安全衛生法"],
+        ["347AC0000000113", "男女雇用機会均等法"],
+        ["403AC0000000076", "育児・介護休業法"],
+        ["405AC0000000076", "パートタイム・有期雇用労働法"],
+      ] },
+      { title: "企業法務", filename: "03_企業法務_取引基本パック", laws: [
+        ["417AC0000000086", "会社法"],
+        ["331AC0000000120", "中小受託取引適正化法（旧下請法）"],
+        ["415AC0000000057", "個人情報の保護に関する法律"],
+        ["351AC0000000057", "特定商取引に関する法律"],
+        ["412AC0000000061", "消費者契約法"],
+      ] },
+      { title: "不動産・賃貸借", filename: "02_不動産_賃貸借パック", laws: [
+        ["129AC0000000089", "民法"],
+        ["403AC0000000090", "借地借家法"],
+        ["337AC0000000069", "建物の区分所有等に関する法律"],
+        ["327AC1000000176", "宅地建物取引業法"],
+      ] },
+    ];
+
+    const byId = (id) => document.getElementById(id);
+    const lawsList = byId("laws");
+    const addInput = byId("law-input");
+    const addStatus = byId("add-status");
+    const exportForm = byId("export-form");
+    const status = byId("status");
+    const errors = byId("errors");
+    const branchName = { main: "施行済み（main）", upcoming: "未施行の改正も含む（upcoming）" };
+    const dateFormat = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo", dateStyle: "short" });
+    const lawIdPattern = /^[1-5][0-9]{2}[a-z0-9]{12}$/i;
+    const treeCache = new Map();
+    const downloadUrls = [];
+    const laws = new Map();
+    let selectedPreset = 0;
+
+    function parseLawId(value) {
+      if (lawIdPattern.test(value)) return value;
+      let url;
+      try {
+        url = new URL(value);
+      } catch {
+        throw new Error("e-Gov法令検索のURLまたは15桁の法令IDを入力してください。");
+      }
+      if (url.protocol !== "https:" || url.username || url.password ||
+          !["laws.e-gov.go.jp", "elaws.e-gov.go.jp"].includes(url.host)) {
+        throw new Error("e-Gov法令検索のHTTPS URLを入力してください。");
+      }
+      const path = url.pathname.match(/^\/law\/([^/]+)\/?$/);
+      const id = path?.[1] ?? (url.pathname === "/document" ? url.searchParams.get("lawid") : "");
+      if (url.searchParams.has("occasion_date") || url.searchParams.has("revision_id") || id?.includes("_")) {
+        throw new Error("日付や改正版が指定されています。URLで指定した版は取得できません。取得する版を選んでから法令IDのみ入力してください。");
+      }
+      if (!lawIdPattern.test(id ?? "")) {
+        throw new Error("URLから法令IDを読み取れません。e-Govの法令ページのURLか法令IDを入力してください。");
+      }
+      return id;
+    }
+
+    async function getResponse(url) {
+      let response;
+      try {
+        response = await fetch(url, { cache: "no-cache", credentials: "omit", signal: AbortSignal.timeout(20000) });
+      } catch {
+        throw new Error("GitHubに接続できませんでした。接続を確認して再度お試しください。");
+      }
+      if (response.status === 404) {
+        throw new Error("選択したブランチに法令データが見つかりません。");
+      }
+      if (response.status === 403 || response.status === 429) {
+        throw new Error("GitHubから取得制限を受けました。時間をおいて再度お試しください。");
+      }
+      if (!response.ok) throw new Error("GitHubからの取得に失敗しました（HTTP " + response.status + "）。");
+      return response;
+    }
+
+    async function lawPath(id, branch) {
+      const type = id.slice(3, 5);
+      const knownTypes = { AC: "act", CO: "cabinet-order", IO: "imperial-order" };
+      const directory = id.endsWith("CONSTITUTION") ? "constitution" : knownTypes[type];
+      if (directory) {
+        return "laws/" + directory + "/" + id.slice(0, 3) + "/" + id + ".md";
+      }
+      if (!treeCache.has(branch)) {
+        const indexRequest = (async () => {
+          const response = await getResponse("https://api.github.com/repos/" + repository + "/git/trees/" + branch + "?recursive=1");
+          const data = await response.json();
+          if (data.truncated || !Array.isArray(data.tree)) {
+            throw new Error("GitHubの法令ファイル一覧を読み取れませんでした。");
+          }
+          const paths = new Map();
+          for (const entry of data.tree) {
+            const match = entry.path.match(/^laws\/[a-z_-]+\/[0-9]{3}\/([a-z0-9]{15})\.md$/i);
+            if (match) paths.set(match[1].toUpperCase(), entry.path);
+          }
+          return paths;
+        })();
+        treeCache.set(branch, indexRequest);
+        indexRequest.catch(() => treeCache.delete(branch));
+      }
+      const path = (await treeCache.get(branch)).get(id.toUpperCase());
+      if (!path) throw new Error("選択したブランチに法令データが見つかりません。");
+      return path;
+    }
+
+    function scalar(metadata, field, indent = "") {
+      const value = metadata.match(new RegExp("^" + indent + field + ": +([^\\r\\n]+)$", "m"))?.[1]?.trim();
+      if (!value || value === "null") return "";
+      if (value.startsWith('"')) {
+        try { return JSON.parse(value); } catch { return ""; }
+      }
+      return value;
+    }
+
+    function readLaw(text, id, branch, path) {
+      const match = text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").match(/^---\n([\s\S]+?)\n---\n([\s\S]*)$/);
+      if (!match) throw new Error("取得したファイルの法令メタデータを読み取れませんでした。");
+      const [, metadata, markdown] = match;
+      const actualId = scalar(metadata, "law_id");
+      const title = scalar(metadata, "title");
+      const revision = scalar(metadata, "revision_id");
+      const enforced = scalar(metadata, "enforced", "  ");
+      const amendment = scalar(metadata, "law_num", "  ");
+      const comment = scalar(metadata, "enforcement_comment", "  ");
+      const body = markdown.replace(/^\n*# [^\n]+\n+/, "").trimStart();
+      if (actualId.toUpperCase() !== id.toUpperCase() || !title || !body.trim() ||
+          !revision.startsWith(actualId + "_") || !/^[a-z0-9_]+$/i.test(revision) ||
+          !/^(?:\d{4}-\d{2}-\d{2}|undetermined)$/.test(enforced)) {
+        throw new Error("法令ID、改正版ID、施行日または本文を確認できませんでした。");
+      }
+      const uncertain = enforced === "undetermined" || Boolean(comment);
+      const enforcement = enforced === "undetermined" ? "未定" : enforced + (comment ? "（e-Gov掲載の予定日）" : "");
+      const future = uncertain || enforced > dateFormat.format(new Date());
+      return {
+        title, id: actualId, revision, enforcement, amendment, comment, future, body,
+        official: officialBase + actualId,
+        source: gitBase + "/blob/" + branch + "/" + path,
+      };
+    }
+
+    async function fetchLaw(id, branch) {
+      const path = await lawPath(id, branch);
+      const response = await getResponse(rawBase + "/" + branch + "/" + path);
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(await response.arrayBuffer());
+      return readLaw(text, id, branch, path);
+    }
+
+    const markdownText = (value) => value.replace(/[\r\n]/g, " ").replace(/[\\#*_<>`\[\]|]/g, "\\$&");
+
+    function lawSection(law, continued) {
+      const lines = [
+        "# 【法令】" + markdownText(law.title),
+        "",
+        "- 法令ID: " + markdownText(law.id),
+        "- 改正版ID: `" + law.revision + "`",
+        "- 改正版の施行日: " + markdownText(law.enforcement),
+      ];
+      if (law.comment) lines.push("- 施行日についての注記: " + markdownText(law.comment));
+      if (law.amendment) lines.push("- 改正法令番号: " + markdownText(law.amendment));
+      lines.push("- e-Gov法令検索: " + law.official, "- 取得したMarkdown: " + law.source);
+      if (continued) lines.push("- 本文: 前ファイルの続き");
+      return lines.join("\n") + "\n\n";
+    }
+
+    function findCut(text, available) {
+      const window = text.slice(0, available + 1);
+      const lower = Math.floor(available / 2);
+      let heading = 0;
+      for (const match of window.matchAll(/\n(?=#{1,6} )/g)) heading = match.index + 1;
+      if (heading >= lower && heading <= available) return heading;
+      const paragraph = window.lastIndexOf("\n\n", available - 2) + 2;
+      if (paragraph >= lower) return paragraph;
+      const newline = window.lastIndexOf("\n", available - 1) + 1;
+      if (newline >= lower) return newline;
+      const last = text.charCodeAt(available - 1);
+      return last >= 0xd800 && last <= 0xdbff ? available - 1 : available;
+    }
+
+    function buildFiles(documents, branch, limit) {
+      const prefix = [
+        "> 取得版: " + branchName[branch] + "　取得日時: " + new Date().toISOString(),
+        "> 出典: e-Gov法令検索（https://laws.e-gov.go.jp/、PDL1.0）",
+        "> Markdown整形: " + gitBase + "。本ツールは出典情報と見出しを付けて結合・分割します。",
+      ].join("\n") + "\n\n";
+      const separator = "\n\n---\n\n";
+      const parts = [];
+      let current = prefix;
+
+      function flush() {
+        if (current !== prefix) parts.push(current);
+        current = prefix;
+      }
+
+      for (const law of documents) {
+        const firstHeader = lawSection(law, false);
+        const whole = firstHeader + law.body + separator;
+        if (whole.length <= limit - prefix.length) {
+          if (current.length + whole.length > limit) flush();
+          current += whole;
+          continue;
+        }
+        flush();
+        let remainder = law.body;
+        let header = firstHeader;
+        while (remainder.length) {
+          const available = limit - prefix.length - header.length - separator.length;
+          if (available < 2) throw new Error("出典情報を収めるには文字数上限を増やしてください。");
+          const size = remainder.length > available ? findCut(remainder, available) : remainder.length;
+          current += header + remainder.slice(0, size) + separator;
+          remainder = remainder.slice(size);
+          if (remainder.length) {
+            flush();
+            header = lawSection(law, true);
+          }
+        }
+      }
+      flush();
+      return parts;
+    }
+
+    function clearResults() {
+      for (const url of downloadUrls) URL.revokeObjectURL(url);
+      downloadUrls.length = 0;
+      byId("results").hidden = true;
+      byId("output-list").replaceChildren();
+      byId("revisions").replaceChildren();
+      byId("revision-details").open = false;
+      status.textContent = "";
+      status.dataset.kind = "";
+      errors.replaceChildren();
+    }
+
+    function makeLink(url, label) {
+      const link = document.createElement("a");
+      link.href = url;
+      link.textContent = label;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      return link;
+    }
+
+    function renderLaws() {
+      lawsList.replaceChildren();
+      for (const [id, title] of laws) {
+        const row = document.createElement("li");
+        row.className = "law";
+        const info = document.createElement("div");
+        const label = makeLink(officialBase + id, title);
+        label.className = "law-name";
+        const code = document.createElement("small");
+        code.textContent = id;
+        info.append(label, code);
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "remove";
+        remove.setAttribute("aria-label", title + "を削除");
+        remove.textContent = "×";
+        remove.addEventListener("click", () => {
+          const index = [...laws.keys()].indexOf(id);
+          laws.delete(id);
+          clearResults();
+          renderLaws();
+          (lawsList.querySelectorAll("button")[Math.min(index, laws.size - 1)] ?? addInput).focus();
+        });
+        row.append(info, remove);
+        lawsList.append(row);
+      }
+      byId("law-count").textContent = laws.size + "件";
+      byId("generate").disabled = laws.size === 0;
+    }
+
+    function selectPreset(index) {
+      selectedPreset = index;
+      laws.clear();
+      for (const [id, title] of presets[index].laws) laws.set(id, title);
+      for (const [i, button] of [...byId("presets").children].entries()) {
+        button.setAttribute("aria-pressed", String(index === i));
+      }
+      addStatus.textContent = "";
+      clearResults();
+      renderLaws();
+    }
+
+    function showFiles(parts, documents, branch) {
+      const preset = presets[selectedPreset];
+      const customized = preset.laws.map(([id]) => id).join(",") !== [...laws.keys()].join(",");
+      const name = preset.filename + (customized ? "_編集" : "") + (branch === "upcoming" ? "_upcoming" : "");
+      for (const [i, part] of parts.entries()) {
+        const filename = name + (parts.length > 1 ? "_part" + (i + 1) : "") + ".md";
+        const url = URL.createObjectURL(new Blob([part], { type: "text/markdown;charset=utf-8" }));
+        downloadUrls.push(url);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        link.textContent = filename;
+        const caption = document.createElement("small");
+        caption.textContent = part.length.toLocaleString("ja-JP") + "文字";
+        const row = document.createElement("li");
+        row.append(link, caption);
+        byId("output-list").append(row);
+      }
+      for (const law of documents) {
+        const row = document.createElement("li");
+        const info = document.createElement("span");
+        if (law.future) info.className = "future";
+        info.textContent = "　改正版の施行日 " + law.enforcement;
+        row.append(makeLink(law.official, law.title), info);
+        byId("revisions").append(row);
+      }
+      byId("results").hidden = false;
+    }
+
+    for (const [index, preset] of presets.entries()) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = preset.title + "パック";
+      button.addEventListener("click", () => selectPreset(index));
+      byId("presets").append(button);
+    }
+    selectPreset(selectedPreset);
+
+    byId("add-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      try {
+        const id = parseLawId(addInput.value.trim()).toUpperCase();
+        if (laws.has(id)) throw new Error("この法令は選択済みです。");
+        laws.set(id, id);
+        addInput.value = "";
+        addStatus.classList.remove("error");
+        addStatus.textContent = id + "を追加しました。法令名は取得時に表示します。";
+        clearResults();
+        renderLaws();
+      } catch (error) {
+        addStatus.classList.add("error");
+        addStatus.textContent = error.message;
+      }
+      addInput.focus();
+    });
+
+    exportForm.addEventListener("input", clearResults);
+    exportForm.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!laws.size || byId("generate").disabled) return;
+      clearResults();
+      const branch = new FormData(exportForm).get("branch");
+      const limit = byId("limit").valueAsNumber;
+      const controls = document.querySelectorAll("button, input, fieldset");
+      controls.forEach((control) => { control.disabled = true; });
+      status.textContent = laws.size + "件の法令を取得しています。";
+      try {
+        const selected = [...laws.entries()];
+        const settled = await Promise.allSettled(selected.map(([id]) => fetchLaw(id, branch)));
+        const documents = [];
+        settled.forEach((result, index) => {
+          const [id, name] = selected[index];
+          if (result.status === "fulfilled") {
+            documents.push(result.value);
+            laws.set(id, result.value.title);
+          } else {
+            const row = document.createElement("li");
+            row.textContent = name + "（" + id + "）: " + result.reason.message;
+            errors.append(row);
+          }
+        });
+        renderLaws();
+        if (documents.length !== selected.length) {
+          status.dataset.kind = "error";
+          status.textContent = documents.length + " / " + selected.length + "件を取得しました。すべて取得できたときにダウンロードできます。";
+          return;
+        }
+        const parts = buildFiles(documents, branch, limit);
+        showFiles(parts, documents, branch);
+        status.textContent = documents.length + "件の法令から " + parts.length + "ファイルを生成しました。";
+      } catch (error) {
+        status.dataset.kind = "error";
+        status.textContent = error.message;
+      } finally {
+        controls.forEach((control) => { control.disabled = false; });
+        treeCache.clear();
+        byId("generate").focus();
+      }
+    });
+  </script>
+</body>
+</html>
