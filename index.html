@@ -93,6 +93,8 @@
     .saved-packs form + form { margin-top: 10px; }
     .saved-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
     .saved-packs .field-row { min-width: 0; }
+    .delete-pack { color: var(--error); }
+    .delete-pack:not(:disabled):hover { background: #fff3f3; border-color: var(--error); }
     .share-field .field-note { overflow-wrap: anywhere; }
     button:disabled, input:disabled, select:disabled, fieldset:disabled { opacity: 0.65; cursor: default; }
     .status { margin-top: 11px; font-size: 0.88rem; }
@@ -158,6 +160,7 @@
                 <option value="">保存したパックを選ぶ</option>
               </select>
               <button class="secondary" id="load-pack" type="submit" disabled>開く</button>
+              <button class="secondary delete-pack" id="delete-pack" type="button" disabled>削除</button>
             </div>
           </form>
           <div class="saved-actions">
@@ -412,8 +415,10 @@
       const active = presets.findIndex((preset) => preset.filename === saved.activePack);
       if (active >= 0) selectedPreset = active;
       const working = saved.working;
-      if (working && savedPacks.has(working.name) && validBranch(working.branch) && validEntries(working.entries)) {
-        return { ...working, entries: normalizeEntries(working.entries) };
+      if (working && (working.name === null || typeof working.name === "string") &&
+          validBranch(working.branch) && validEntries(working.entries)) {
+        const name = savedPacks.has(working.name) ? working.name : null;
+        return { name, branch: working.branch, entries: normalizeEntries(working.entries) };
       }
     }
 
@@ -421,8 +426,8 @@
       if (openedSet?.type === "shared") return;
       const activePack = presets[selectedPreset].filename;
       const data = { activePack, packs: null };
-      if (openedSet?.type === "named") {
-        data.working = { name: openedSet.name, branch: activeBranch(), entries: [...laws] };
+      if (openedSet) {
+        data.working = { name: openedSet.name ?? null, branch: activeBranch(), entries: [...laws] };
       } else {
         selections.set(activePack, [...laws]);
       }
@@ -680,9 +685,7 @@
       resetPreset.textContent = presets[selectedPreset].custom ? "選択をすべて外す" : "パックの初期構成に戻す";
       byId("share-pack").disabled = laws.size === 0;
       byId("save-pack").disabled = laws.size === 0;
-      byId("load-pack").disabled = !savedPacks.has(byId("saved-pack-choice").value);
-      byId("update-pack").hidden = openedSet?.type !== "named";
-      byId("update-pack").disabled = laws.size === 0;
+      syncNamedControls();
     }
 
     function registerLaw(id) {
@@ -744,9 +747,7 @@
       for (const [i, button] of [...byId("presets").children].entries()) {
         button.setAttribute("aria-pressed", String(!openedSet && selectedPreset === i));
       }
-      const context = byId("selection-context");
-      context.hidden = !openedSet;
-      context.textContent = openedSet?.type === "shared" ? "共有リンクの法令セット" : openedSet?.name ?? "";
+      renderSetContext();
       lawPicker.value = "";
       addStatus.classList.remove("error");
       addStatus.textContent = "";
@@ -764,10 +765,25 @@
       applySet(selections.get(preset.filename) ?? preset.laws);
     }
 
+    function renderSetContext() {
+      const context = byId("selection-context");
+      context.hidden = !openedSet;
+      const labels = { shared: "共有リンクの法令セット", draft: "未保存の法令セット" };
+      context.textContent = openedSet?.name ?? labels[openedSet?.type] ?? "";
+    }
+
+    function syncNamedControls() {
+      const canAct = savedPacks.has(byId("saved-pack-choice").value);
+      byId("load-pack").disabled = !canAct;
+      byId("delete-pack").disabled = !canAct;
+      byId("update-pack").hidden = openedSet?.type !== "named";
+      byId("update-pack").disabled = laws.size === 0;
+    }
+
     function openNamedPack(name, pack) {
       if (!pack) return;
       clearSharedHash();
-      openedSet = { type: "named", name };
+      openedSet = name === null ? { type: "draft" } : { type: "named", name };
       exportForm.querySelector('input[value="' + pack.branch + '"]').checked = true;
       applySet(pack.entries);
     }
@@ -786,7 +802,43 @@
         select.append(option);
       }
       select.value = savedPacks.has(selected) ? selected : "";
-      byId("load-pack").disabled = !select.value;
+      syncNamedControls();
+    }
+
+    function saveNamedPacks(packs) {
+      localStorage.setItem(namedKey, JSON.stringify([...packs].map(([name, pack]) => ({ name, ...pack }))));
+      savedPacks = packs;
+    }
+
+    function keepOpenSetAsDraft(name) {
+      if (openedSet?.name !== name) return;
+      openedSet = { type: "draft" };
+      renderSetContext();
+      saveSelection();
+    }
+
+    function deleteNamedPack() {
+      const select = byId("saved-pack-choice");
+      const name = select.value;
+      if (!savedPacks.has(name)) return;
+      const note = byId("pack-status");
+      if (!window.confirm("マイパック「" + name + "」を削除しますか？")) return;
+      try {
+        const current = readNamedPacks();
+        const removed = current.delete(name);
+        if (removed) saveNamedPacks(current);
+        else savedPacks = current;
+        const wasOpen = openedSet?.name === name;
+        keepOpenSetAsDraft(name);
+        refreshNamedOptions();
+        note.textContent = removed ? "「" + name + "」を削除しました。" : "「" + name + "」はすでに削除されています。";
+        if (wasOpen) note.textContent += " 選択中の法令は未保存のセットとして残っています。";
+        const target = savedPacks.size ? select : byId("pack-name");
+        target.focus();
+      } catch {
+        storageError();
+        note.textContent = "マイパックを削除できませんでした。";
+      }
     }
 
     function writeNamedPack(name, update) {
@@ -798,13 +850,19 @@
       }
       try {
         const current = readNamedPacks();
+        if (update && !current.has(name)) {
+          savedPacks = current;
+          keepOpenSetAsDraft(name);
+          refreshNamedOptions();
+          note.textContent = "このマイパックはすでに削除されています。選択中の法令は名前を付けて保存できます。";
+          return false;
+        }
         if (current.has(name) && !update) {
           note.textContent = "同じ名前のパックがあります。別の名前にするか、保存したパックを開いて更新してください。";
           return false;
         }
         current.set(name, { branch: activeBranch(), entries: [...laws] });
-        localStorage.setItem(namedKey, JSON.stringify([...current].map(([packName, pack]) => ({ name: packName, ...pack }))));
-        savedPacks = current;
+        saveNamedPacks(current);
       } catch {
         storageError();
         note.textContent = "マイパックを保存できませんでした。";
@@ -962,6 +1020,7 @@
       openNamedPack(name, savedPacks.get(name));
       if (savedPacks.has(name)) byId("pack-status").textContent = "「" + name + "」を開きました。";
     });
+    byId("delete-pack").addEventListener("click", deleteNamedPack);
     byId("update-pack").addEventListener("click", () => {
       if (openedSet?.type === "named") writeNamedPack(openedSet.name, true);
     });
@@ -997,7 +1056,7 @@
 
     exportForm.addEventListener("input", (event) => {
       clearResults();
-      if (openedSet?.type === "named" && event.target.name === "branch") saveSelection();
+      if (openedSet && event.target.name === "branch") saveSelection();
     });
     exportForm.addEventListener("submit", async (event) => {
       event.preventDefault();
