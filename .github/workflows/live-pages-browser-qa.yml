@@ -1,0 +1,184 @@
+name: Public Pages browser QA
+on:
+  push:
+    branches: ["qa/live-pages-browser"]
+permissions: {}
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Install Playwright and locate Chrome
+        shell: bash
+        run: |
+          npm install --no-save playwright@1.56.1
+          if command -v google-chrome >/dev/null; then
+            echo "QA_CHROME=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            npx playwright install --with-deps chromium
+          fi
+      - name: Exercise the public website
+        shell: bash
+        run: |
+          cat > browser-qa.cjs <<'BROWSER_QA'
+          const { chromium, devices } = require("playwright");
+          const assert = require("node:assert/strict");
+          const fs = require("node:fs/promises");
+          const path = require("node:path");
+          const url = "https://inata169.github.io/law-pack-generator/";
+          const origin = new URL(url).origin;
+          const ip = "知財・特許紛争パック";
+          const testName = "動作確認用｜知財セット";
+          const originalLaws = ["特許法", "不正競争防止法", "民法", "労働契約法"];
+          const errors = [];
+          const summary = message => console.log("PASS " + message);
+          const awaitText = (p, sel, text) => p.waitForFunction(([s,t]) => document.querySelector(s)?.textContent.includes(t), [sel,text]);
+          async function load(page) {
+            const response = await page.goto(url, { waitUntil:"domcontentloaded" });
+            assert.equal(response.status(), 200);
+            assert.equal(page.url(), url);
+            assert.equal(await page.title(), "法令パック生成ツール");
+            assert.equal(await page.locator("h1").innerText(), "法令パック生成ツール");
+            await page.getByRole("button", { name:ip, exact:true }).waitFor();
+            assert.equal(await page.locator("#presets button").count(), 11);
+            await page.getByText("マイパックを保存・呼び出す", {exact:true}).waitFor();
+            await page.locator("#share-pack").waitFor();
+          }
+          async function attach(context) {
+            const page = await context.newPage();
+            page.on("pageerror", error => errors.push(error.message));
+            page.on("console", message => {if(message.type()==="error" && !/favicon/.test(message.location().url)) errors.push(message.text());});
+            return page;
+          }
+          async function generate(page, laws) {
+            await page.locator("#generate").click();
+            await page.locator("#results").waitFor({state:"visible",timeout:60000});
+            const files = {};
+            const downloads = page.locator("#output-list a");
+            const count = await downloads.count();
+            assert.ok(count >= 1);
+            for (const link of await downloads.all()) {
+              const [dl] = await Promise.all([page.waitForEvent("download",{timeout:15000}),link.click()]);
+              const filename = dl.suggestedFilename();
+              const data = await fs.readFile(await dl.path(),"utf8");
+              assert.equal(filename, await link.getAttribute("download"));
+              assert.ok(data.length<=300000);
+              assert.match(data,/改正版の施行日/);
+              assert.match(data,/e-Gov法令検索/);
+              files[filename] = data;
+            }
+            const rows = page.locator("#revisions tr");
+            assert.equal(await rows.count(), laws.length);
+            for (const [i,law] of laws.entries()) {
+              const row = rows.nth(i);
+              assert.equal(await row.locator("td").first().innerText(),law);
+              assert.match(await row.locator("td").nth(1).innerText(),/\d{4}-\d{2}-\d{2}|未定/);
+              const links = await row.locator("a[download]").all();
+              assert.ok(links.length);
+              for (const link of links) assert.ok(files[await link.getAttribute("download")].includes("# 【法令】"+law));
+            }
+            summary("Markdown files and matching law/date/download rows verified: "+Object.keys(files).join(", "));
+            return count;
+          }
+          (async()=>{
+            await fs.mkdir("browser-evidence",{recursive:true});
+            const browser = await chromium.launch({headless:true,executablePath:process.env.QA_CHROME || undefined,args:["--no-sandbox"]});
+            try {
+              const desk = await browser.newContext({viewport:{width:1440,height:1000},locale:"ja-JP",acceptDownloads:true});
+              await desk.grantPermissions(["clipboard-read","clipboard-write"],{origin});
+              const page = await attach(desk);
+              await load(page);
+              assert.equal(await page.locator("#law-count").innerText(),"4件");
+              assert.match(await page.locator("#limit").inputValue(),/^300000$/);
+              await page.screenshot({path:"browser-evidence/01-desktop.png",fullPage:true});
+              summary("Public desktop URL, title, 10 presets plus free selection, new controls and initial 4 laws");
+              assert.ok(await generate(page,originalLaws)>=2);
+              await page.screenshot({path:"browser-evidence/02-markdown-and-table.png",fullPage:true});
+              await page.getByRole("button",{name:"その他（自由選択）",exact:true}).click();
+              assert.equal(await page.locator("#law-count").innerText(),"0件");
+              await page.locator("#law-picker").selectOption("321CONSTITUTION");
+              await page.locator("#picker-add").click();
+              assert.equal(await page.locator("#law-count").innerText(),"1件");
+              await page.getByText("一覧にない法令を追加",{exact:true}).click();
+              await page.locator("#law-input").fill("https://laws.e-gov.go.jp/law/334AC0000000121");
+              await page.locator("#add-button").click();
+              assert.equal(await page.locator("#law-count").innerText(),"2件");
+              await page.locator("#law-input").fill("https://laws.e-gov.go.jp/law/334AC0000000121");
+              await page.locator("#add-button").click();
+              await awaitText(page,"#add-status","この法令は選択済みです。");
+              assert.equal(await page.locator("#law-count").innerText(),"2件");
+              summary("Native law dropdown, e-Gov link entry, duplicate prevention");
+              await page.locator('input[name=branch][value=upcoming]').check();
+              await page.getByText("マイパックを保存・呼び出す",{exact:true}).click();
+              await page.locator("#pack-name").fill(testName);
+              await page.locator("#save-pack").click();
+              await awaitText(page,"#pack-status","を保存しました");
+              await page.getByRole("button",{name:ip,exact:true}).click();
+              await page.reload({ waitUntil:"domcontentloaded" });
+              assert.equal(await page.locator("#law-count").innerText(),"4件");
+              await page.getByText("マイパックを保存・呼び出す",{exact:true}).click();
+              await page.locator("#saved-pack-choice").selectOption({label:testName});
+              await page.locator("#load-pack").click();
+              assert.equal(await page.locator("#law-count").innerText(),"2件");
+              assert.equal(await page.locator("#selection-context").innerText(),testName);
+              assert.ok(await page.locator('input[value=upcoming]').isChecked());
+              summary("Named pack saved, ordinary selection and named pack restored after reload, branch restored");
+              await page.locator("#share-pack").click();
+              await awaitText(page,"#share-status","リンクをコピーしました");
+              const shared = await page.evaluate(() => navigator.clipboard.readText());
+              const parsed = new URL(shared);
+              const params = new URLSearchParams(parsed.hash.slice(1));
+              assert.equal(parsed.origin,origin);
+              assert.equal(parsed.search,"");
+              assert.equal(params.get("laws"),"321CONSTITUTION,334AC0000000121");
+              assert.equal(params.get("edition"),"upcoming");
+              assert.equal(params.has("name"),false);
+              const privateContext = await browser.newContext({locale:"ja-JP"});
+              const receiver = await attach(privateContext);
+              assert.equal((await receiver.goto(shared,{waitUntil:"domcontentloaded"})).status(),200);
+              assert.equal(await receiver.locator("#selection-context").innerText(),"共有リンクの法令セット");
+              assert.equal(await receiver.locator("#law-count").innerText(),"2件");
+              assert.ok(await receiver.locator('input[value=upcoming]').isChecked());
+              assert.equal(await receiver.evaluate(()=>localStorage.length),0);
+              await privateContext.close();
+              summary("Share link copied in Chromium and opened in an independent context with the selected laws and upcoming branch");
+              page.once("dialog", d=>d.dismiss());
+              await page.locator("#delete-pack").click();
+              assert.equal(await page.locator("#saved-pack-choice").inputValue(),testName);
+              page.once("dialog", d=>d.accept());
+              await page.locator("#delete-pack").click();
+              await awaitText(page,"#pack-status","を削除しました");
+              assert.equal(await page.locator("#saved-pack-choice option").count(),1);
+              assert.equal(await page.locator("#law-count").innerText(),"2件");
+              assert.equal(await page.locator("#selection-context").innerText(),"未保存の法令セット");
+              await page.screenshot({path:"browser-evidence/03-pack-deletion.png",fullPage:true});
+              await page.reload({waitUntil:"domcontentloaded"});
+              assert.equal(await page.locator("#law-count").innerText(),"2件");
+              assert.equal(await page.locator("#selection-context").innerText(),"未保存の法令セット");
+              summary("Cancel, confirm-delete, keep current laws and restore unsaved draft after reload");
+              await generate(page,["日本国憲法","特許法"]);
+              summary("Upcoming data also generated and downloaded on the public site");
+              const mobile = await browser.newContext({...devices["iPhone 13"],locale:"ja-JP"});
+              const phone = await attach(mobile);
+              await load(phone);
+              assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth+1));
+              await phone.getByRole("button",{name:"その他（自由選択）",exact:true}).click();
+              await phone.locator("#law-picker").selectOption("321CONSTITUTION");
+              await phone.locator("#picker-add").click();
+              assert.equal(await phone.locator("#law-count").innerText(),"1件");
+              await phone.screenshot({path:"browser-evidence/04-mobile.png",fullPage:true});
+              summary("390px mobile emulation: no horizontal scrolling; selector and addition work");
+              assert.deepEqual(errors,[]);
+              summary("No relevant console errors or uncaught JavaScript errors");
+            } finally { await browser.close(); }
+          })().catch(e=>{console.error(e);console.error("Page errors:",errors);process.exitCode=1;});
+          BROWSER_QA
+          node browser-qa.cjs
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-pages-browser-evidence
+          path: browser-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
