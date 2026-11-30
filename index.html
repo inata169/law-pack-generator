@@ -36,7 +36,7 @@
     .layout { display: grid; grid-template-columns: 1.08fr 1fr; gap: 20px; align-items: start; }
     .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 24px; min-width: 0; }
     h2 { margin: 0 0 16px; font-size: 1.18rem; }
-    .presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .presets button, .secondary {
       border: 1px solid #b7c5d2; border-radius: 8px; background: white; color: var(--ink); min-height: 44px;
       padding: 8px 11px; font-size: 0.88rem; font-weight: 650;
@@ -55,6 +55,11 @@
     .remove { min-width: 44px; min-height: 44px; background: none; color: #435364; border: 0; border-radius: 8px; font-size: 1.3rem; }
     .remove:hover { background: #edf1f5; }
     .addition { margin-top: 22px; }
+    .picker-select { flex: 1; min-width: 0; min-height: 44px; padding: 8px 10px; border: 1px solid #aebdca; border-radius: 8px; color: var(--ink); background: white; font: inherit; }
+    .manual-add { margin-top: 8px; }
+    .manual-add summary { min-height: 44px; display: list-item; align-content: center; }
+    .reset { margin-top: 9px; }
+    .reset:disabled { display: none; }
     label, legend { font-size: 0.92rem; font-weight: 650; }
     .field-row { display: flex; align-items: stretch; gap: 8px; margin-top: 6px; }
     input[type="text"], input[type="number"] { min-height: 44px; padding: 8px 10px; border: 1px solid #aebdca; border-radius: 8px; color: var(--ink); background: white; font-size: 1rem; }
@@ -71,7 +76,7 @@
     .limit-field { margin-top: 17px; }
     .primary { border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: #fff; min-height: 48px; padding: 8px 14px; font-size: 0.95rem; font-weight: 700; width: 100%; margin-top: 19px; }
     .primary:hover { background: #104b56; }
-    button:disabled, input:disabled, fieldset:disabled { opacity: 0.65; cursor: default; }
+    button:disabled, input:disabled, select:disabled, fieldset:disabled { opacity: 0.65; cursor: default; }
     .status { margin-top: 11px; font-size: 0.88rem; }
     .status:empty, .error-list:empty { display: none; }
     .status[data-kind="error"], .error-list { color: var(--error); }
@@ -95,6 +100,7 @@
       main { padding-top: 16px; }
       .panel { padding: 17px; }
     }
+    @media (max-width: 790px) { .presets { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 360px) { .presets button { padding-inline: 5px; font-size: 0.81rem; } }
   </style>
 </head>
@@ -112,6 +118,7 @@
       <section class="panel" aria-labelledby="selection-heading">
         <h2 id="selection-heading">法令を選ぶ</h2>
         <div class="presets" id="presets" role="group" aria-label="分野別の法令パック"></div>
+        <p class="field-note small" id="storage-status" role="status">最後に選んだパックと、パックごとの法令の組み合わせをこのブラウザに自動保存します。</p>
 
         <div class="selected">
           <div class="row-title">
@@ -119,16 +126,33 @@
             <span class="small" id="law-count" aria-live="polite"></span>
           </div>
           <ul class="laws" id="laws"></ul>
+          <p class="field-note small" id="empty-laws" hidden>「法令名で追加」から法令を選んでください。</p>
+          <button class="secondary reset" type="button" id="reset-preset" disabled>パックの初期構成に戻す</button>
         </div>
 
-        <form class="addition" id="add-form">
-          <label for="law-input">法令を追加</label>
-          <div class="field-row">
-            <input id="law-input" type="text" placeholder="e-GovのURLまたは法令ID" required autocomplete="off" spellcheck="false" aria-describedby="add-status">
-            <button class="secondary" type="submit" id="add-button">追加</button>
-          </div>
-          <p class="field-note small" id="add-status" aria-live="polite"></p>
-        </form>
+        <div class="addition">
+          <form id="law-picker-form">
+            <label for="law-picker">法令名で追加</label>
+            <div class="field-row">
+              <select class="picker-select" id="law-picker" aria-describedby="picker-note add-status" required>
+                <option value="">法令名を選ぶ</option>
+              </select>
+              <button class="secondary" id="picker-add" type="submit" disabled>追加</button>
+            </div>
+            <p class="field-note small" id="picker-note">よく使う法令を分野別に選べます。</p>
+          </form>
+          <details class="manual-add">
+            <summary>一覧にない法令を追加</summary>
+            <form id="add-form">
+              <label for="law-input">e-Govの法令ページURLまたは法令ID</label>
+              <div class="field-row">
+                <input id="law-input" type="text" placeholder="e-GovのURLまたは法令ID" required autocomplete="off" spellcheck="false" aria-describedby="add-status">
+                <button class="secondary" type="submit" id="add-button">追加</button>
+              </div>
+            </form>
+          </details>
+          <p class="field-note small" id="add-status" role="status"></p>
+        </div>
       </section>
 
       <section class="panel" aria-labelledby="export-heading">
@@ -209,12 +233,66 @@
         ["337AC0000000069", "建物の区分所有等に関する法律"],
         ["327AC1000000176", "宅地建物取引業法"],
       ] },
+      { title: "民事手続・債権回収", filename: "05_民事手続_債権回収パック", laws: [
+        ["129AC0000000089", "民法"],
+        ["408AC0000000109", "民事訴訟法"],
+        ["401AC0000000091", "民事保全法"],
+        ["354AC0000000004", "民事執行法"],
+      ] },
+      { title: "相続・家族", filename: "06_相続_家族パック", laws: [
+        ["129AC0000000089", "民法"],
+        ["423AC0000000052", "家事事件手続法"],
+        ["322AC0000000224", "戸籍法"],
+        ["415AC0000000109", "人事訴訟法"],
+      ] },
+      { title: "IT・個人情報", filename: "07_IT_個人情報パック", laws: [
+        ["415AC0000000057", "個人情報の保護に関する法律"],
+        ["411AC0000000128", "不正アクセス禁止法"],
+        ["412AC0000000102", "電子署名法"],
+        ["413AC0000000137", "情報流通プラットフォーム対処法"],
+      ] },
+      { title: "著作権・商標・意匠", filename: "08_著作権_商標_意匠パック", laws: [
+        ["345AC0000000048", "著作権法"],
+        ["334AC0000000127", "商標法"],
+        ["334AC0000000125", "意匠法"],
+        ["405AC0000000047", "不正競争防止法"],
+      ] },
+      { title: "刑事", filename: "09_刑事パック", laws: [
+        ["140AC0000000045", "刑法"],
+        ["323AC0000000131", "刑事訴訟法"],
+        ["323AC0000000168", "少年法"],
+        ["321CONSTITUTION", "日本国憲法"],
+      ] },
+      { title: "倒産・事業再生", filename: "10_倒産_事業再生パック", laws: [
+        ["416AC0000000075", "破産法"],
+        ["411AC0000000225", "民事再生法"],
+        ["414AC0000000154", "会社更生法"],
+        ["417AC0000000086", "会社法"],
+      ] },
+      { title: "その他（自由選択）", filename: "11_自由選択", laws: [], custom: true },
+    ];
+
+    const catalogExtras = [
+      [["334AC0000000125", "意匠法"], ["334AC0000000127", "商標法"], ["345AC0000000048", "著作権法"]],
+      [["505AC0000000025", "フリーランス法"]],
+      [["322AC0000000054", "独占禁止法"]],
+      [["416AC0000000123", "不動産登記法"]],
+    ];
+    const generalLaws = [
+      ["321CONSTITUTION", "日本国憲法"],
+      ["140AC0000000045", "刑法"],
+      ["408AC0000000109", "民事訴訟法"],
+      ["335AC0000000105", "道路交通法"],
     ];
 
     const byId = (id) => document.getElementById(id);
     const lawsList = byId("laws");
     const addInput = byId("law-input");
     const addStatus = byId("add-status");
+    const lawPicker = byId("law-picker");
+    const pickerAdd = byId("picker-add");
+    const resetPreset = byId("reset-preset");
+    const catalog = new Map();
     const exportForm = byId("export-form");
     const status = byId("status");
     const errors = byId("errors");
@@ -224,7 +302,51 @@
     const treeCache = new Map();
     const downloadUrls = [];
     const laws = new Map();
+    const storageKey = "law-pack-generator:selections:v1";
+    const selections = new Map();
     let selectedPreset = 0;
+
+    function storageError() {
+      byId("storage-status").textContent = "このブラウザでは選択を保存できません。現在の選択でMarkdownは作成できます。";
+    }
+
+    function restoreSelections() {
+      let raw;
+      try {
+        raw = localStorage.getItem(storageKey);
+      } catch {
+        storageError();
+        return;
+      }
+      let saved;
+      try {
+        saved = JSON.parse(raw);
+      } catch {
+        return;
+      }
+      if (!saved || typeof saved !== "object" || !saved.packs || typeof saved.packs !== "object") return;
+      for (const preset of presets) {
+        const entries = saved.packs[preset.filename];
+        if (Array.isArray(entries) && entries.every((entry) =>
+          Array.isArray(entry) && entry.length === 2 && typeof entry[0] === "string" &&
+          lawIdPattern.test(entry[0]) && typeof entry[1] === "string" && entry[1].trim()
+        )) {
+          selections.set(preset.filename, [...new Map(entries.map(([id, title]) => [id.toUpperCase(), title]))]);
+        }
+      }
+      const active = presets.findIndex((preset) => preset.filename === saved.activePack);
+      if (active >= 0) selectedPreset = active;
+    }
+
+    function saveSelection() {
+      const activePack = presets[selectedPreset].filename;
+      selections.set(activePack, [...laws]);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify({ activePack, packs: Object.fromEntries(selections) }));
+      } catch {
+        storageError();
+      }
+    }
 
     function parseLawId(value) {
       if (lawIdPattern.test(value)) return value;
@@ -431,6 +553,35 @@
       return link;
     }
 
+    function hasEditedPreset() {
+      const initialIds = presets[selectedPreset].laws.map(([id]) => id);
+      const selectedIds = [...laws.keys()];
+      return initialIds.length !== selectedIds.length || initialIds.some((id, index) => id !== selectedIds[index]);
+    }
+
+    function syncPicker() {
+      for (const option of lawPicker.options) {
+        if (option.value) option.disabled = laws.has(option.value);
+      }
+      if (laws.has(lawPicker.value)) lawPicker.value = "";
+      pickerAdd.disabled = !lawPicker.value;
+      resetPreset.disabled = !hasEditedPreset();
+      resetPreset.textContent = presets[selectedPreset].custom ? "選択をすべて外す" : "パックの初期構成に戻す";
+    }
+
+    function registerLaw(id) {
+      if (laws.has(id)) throw new Error("この法令は選択済みです。");
+      const title = catalog.get(id);
+      laws.set(id, title ?? id);
+      saveSelection();
+      addStatus.classList.remove("error");
+      addStatus.textContent = title
+        ? title + "を追加しました。"
+        : id + "を追加しました。法令名は取得時に表示します。";
+      clearResults();
+      renderLaws();
+    }
+
     function renderLaws() {
       lawsList.replaceChildren();
       for (const [id, title] of laws) {
@@ -450,24 +601,33 @@
         remove.addEventListener("click", () => {
           const index = [...laws.keys()].indexOf(id);
           laws.delete(id);
+          saveSelection();
           clearResults();
           renderLaws();
-          (lawsList.querySelectorAll("button")[Math.min(index, laws.size - 1)] ?? addInput).focus();
+          addStatus.classList.remove("error");
+          addStatus.textContent = title + "を削除しました。";
+          (lawsList.querySelectorAll("button")[Math.min(index, laws.size - 1)] ?? lawPicker).focus();
         });
         row.append(info, remove);
         lawsList.append(row);
       }
       byId("law-count").textContent = laws.size + "件";
+      byId("empty-laws").hidden = laws.size > 0;
       byId("generate").disabled = laws.size === 0;
+      syncPicker();
     }
 
     function selectPreset(index) {
       selectedPreset = index;
+      const preset = presets[index];
       laws.clear();
-      for (const [id, title] of presets[index].laws) laws.set(id, title);
+      for (const [id, title] of selections.get(preset.filename) ?? preset.laws) laws.set(id, title);
+      saveSelection();
       for (const [i, button] of [...byId("presets").children].entries()) {
         button.setAttribute("aria-pressed", String(index === i));
       }
+      lawPicker.value = "";
+      addStatus.classList.remove("error");
       addStatus.textContent = "";
       clearResults();
       renderLaws();
@@ -475,8 +635,7 @@
 
     function showFiles(parts, documents, branch) {
       const preset = presets[selectedPreset];
-      const customized = preset.laws.map(([id]) => id).join(",") !== [...laws.keys()].join(",");
-      const name = preset.filename + (customized ? "_編集" : "") + (branch === "upcoming" ? "_upcoming" : "");
+      const name = preset.filename + (!preset.custom && hasEditedPreset() ? "_編集" : "") + (branch === "upcoming" ? "_upcoming" : "");
       for (const [i, part] of parts.entries()) {
         const filename = name + (parts.length > 1 ? "_part" + (i + 1) : "") + ".md";
         const url = URL.createObjectURL(new Blob([part], { type: "text/markdown;charset=utf-8" }));
@@ -505,23 +664,49 @@
     for (const [index, preset] of presets.entries()) {
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = preset.title + "パック";
+      button.textContent = preset.custom ? preset.title : preset.title + "パック";
       button.addEventListener("click", () => selectPreset(index));
       byId("presets").append(button);
     }
+    const groups = presets.filter((preset) => !preset.custom)
+      .map((preset, index) => [preset.title, [...new Map([...preset.laws, ...(catalogExtras[index] ?? [])])]]);
+    groups.push(["基本法・手続", generalLaws]);
+    for (const [name, entries] of groups) {
+      const group = document.createElement("optgroup");
+      group.label = name;
+      for (const [id, title] of entries) {
+        if (!catalog.has(id)) catalog.set(id, title);
+        const option = document.createElement("option");
+        option.value = id;
+        option.textContent = title;
+        group.append(option);
+      }
+      lawPicker.append(group);
+    }
+
+    restoreSelections();
     selectPreset(selectedPreset);
+    lawPicker.addEventListener("change", syncPicker);
+    byId("law-picker-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const id = lawPicker.value;
+      if (id && !laws.has(id)) registerLaw(id);
+      lawPicker.focus();
+    });
+    resetPreset.addEventListener("click", () => {
+      const preset = presets[selectedPreset];
+      selections.delete(preset.filename);
+      selectPreset(selectedPreset);
+      addStatus.textContent = preset.custom ? "選択をすべて外しました。" : "パックの初期構成に戻しました。";
+      byId("presets").children[selectedPreset].focus();
+    });
 
     byId("add-form").addEventListener("submit", (event) => {
       event.preventDefault();
       try {
         const id = parseLawId(addInput.value.trim()).toUpperCase();
-        if (laws.has(id)) throw new Error("この法令は選択済みです。");
-        laws.set(id, id);
+        registerLaw(id);
         addInput.value = "";
-        addStatus.classList.remove("error");
-        addStatus.textContent = id + "を追加しました。法令名は取得時に表示します。";
-        clearResults();
-        renderLaws();
       } catch (error) {
         addStatus.classList.add("error");
         addStatus.textContent = error.message;
@@ -536,7 +721,7 @@
       clearResults();
       const branch = new FormData(exportForm).get("branch");
       const limit = byId("limit").valueAsNumber;
-      const controls = document.querySelectorAll("button, input, fieldset");
+      const controls = document.querySelectorAll("button, input, select, fieldset");
       controls.forEach((control) => { control.disabled = true; });
       status.textContent = laws.size + "件の法令を取得しています。";
       try {
@@ -554,6 +739,7 @@
             errors.append(row);
           }
         });
+        saveSelection();
         renderLaws();
         if (documents.length !== selected.length) {
           status.dataset.kind = "error";
@@ -568,6 +754,7 @@
         status.textContent = error.message;
       } finally {
         controls.forEach((control) => { control.disabled = false; });
+        syncPicker();
         treeCache.clear();
         byId("generate").focus();
       }
