@@ -8,14 +8,15 @@
   <style>
     :root {
       color-scheme: light;
-      --ink: #162739;
-      --muted: #4e6072;
-      --line: #d7dfe7;
+      --ink: #122747;
+      --muted: #465b78;
+      --line: #c7d7ec;
       --paper: #fff;
-      --ground: #f1f4f7;
-      --navy: #183754;
-      --accent: #155a66;
-      --active: #e7f4f3;
+      --ground: #edf3fc;
+      --navy: #142e5a;
+      --accent: #174cae;
+      --active: #e7efff;
+      --gold: #ffe080;
       --warning: #73501d;
       --error: #903030;
       font-family: system-ui, "Yu Gothic UI", "Hiragino Sans", Meiryo, sans-serif;
@@ -23,26 +24,33 @@
     }
     *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    body { margin: 0; background: var(--ground); color: var(--ink); }
+    body { margin: 0; background: linear-gradient(170deg, #e4edfb, var(--ground) 420px, #f7f9fd); min-height: 100vh; color: var(--ink); }
     button, input { font: inherit; }
     button { cursor: pointer; }
-    a { color: #155462; text-underline-offset: 0.19em; }
-    :focus-visible { outline: 3px solid #087e89; outline-offset: 4px; }
-    .wrap { width: min(1100px, calc(100% - 48px)); margin-inline: auto; }
-    header { background: var(--navy); color: white; padding: 47px 0 43px; }
-    h1 { margin: 0; font-size: clamp(1.6rem, 4vw, 2.4rem); letter-spacing: 0.035em; }
-    header p { margin: 8px 0 0; color: #e1eaf1; }
+    a { color: #1649a6; text-underline-offset: 0.19em; }
+    :focus-visible { outline: 3px solid #1b61cf; outline-offset: 3px; }
+    .wrap { width: min(1210px, calc(100% - 48px)); margin-inline: auto; }
+    header {
+      border-bottom: 4px solid #477ee0;
+      background: linear-gradient(122deg, transparent 0 72%, #ffffff0d 72% 80%, transparent 80%),
+                  linear-gradient(122deg, var(--navy), #194a9f);
+      color: white;
+      padding: 44px 0 38px;
+    }
+    h1 { margin: 0; font-size: clamp(1.65rem, 4vw, 2.55rem); letter-spacing: 0.025em; }
+    header p { margin: 8px 0 0; color: #e7efff; }
+    header .wrap { border-left: 4px solid var(--gold); padding-left: clamp(13px, 3vw, 22px); }
     main { padding-block: 30px 24px; }
     .layout { display: grid; grid-template-columns: 1.08fr 1fr; gap: 20px; align-items: start; }
-    .panel { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 24px; min-width: 0; }
-    h2 { margin: 0 0 16px; font-size: 1.18rem; }
+    .panel { background: var(--paper); border: 1px solid var(--line); border-top: 3px solid #447de3; border-radius: 9px; padding: 24px; min-width: 0; box-shadow: 0 8px 24px #1c3c7710; }
+    h2 { margin: 0 0 16px; font-size: 1.26rem; }
     .presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     .presets button, .secondary {
       border: 1px solid #b7c5d2; border-radius: 8px; background: white; color: var(--ink); min-height: 44px;
       padding: 8px 11px; font-size: 0.88rem; font-weight: 650;
     }
-    .presets button:hover, .secondary:hover { background: #f1f6f8; }
-    .presets button[aria-pressed="true"] { background: var(--active); border-color: var(--accent); color: #124c55; }
+    .presets button:hover, .secondary:hover { background: #edf3ff; }
+    .presets button[aria-pressed="true"] { background: var(--active); border-color: var(--accent); color: #123d8a; box-shadow: inset 0 -3px #2561c6; }
     .selected { margin-top: 22px; }
     .row-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
     .row-title h3 { margin: 0; font-size: 0.96rem; }
@@ -75,7 +83,17 @@
     .option small { display: block; font-weight: 400; }
     .limit-field { margin-top: 17px; }
     .primary { border: 1px solid var(--accent); border-radius: 8px; background: var(--accent); color: #fff; min-height: 48px; padding: 8px 14px; font-size: 0.95rem; font-weight: 700; width: 100%; margin-top: 19px; }
-    .primary:hover { background: #104b56; }
+    .primary:hover { background: #123d8a; }
+    .share-button { width: 100%; margin-top: 8px; }
+    .share-field { margin-top: 8px; }
+    .share-field input[type="text"] { width: 100%; margin-top: 4px; }
+    #selection-context { margin-bottom: 8px; color: var(--accent); font-weight: 650; overflow-wrap: anywhere; }
+    .saved-packs { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 12px; }
+    .saved-packs summary { min-height: 44px; color: var(--accent); align-content: center; }
+    .saved-packs form + form { margin-top: 10px; }
+    .saved-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .saved-packs .field-row { min-width: 0; }
+    .share-field .field-note { overflow-wrap: anywhere; }
     button:disabled, input:disabled, select:disabled, fieldset:disabled { opacity: 0.65; cursor: default; }
     .status { margin-top: 11px; font-size: 0.88rem; }
     .status:empty, .error-list:empty { display: none; }
@@ -88,8 +106,12 @@
     .output-list small { display: block; }
     details { margin-top: 12px; font-size: 0.86rem; }
     summary { cursor: pointer; min-height: 38px; font-weight: 650; }
-    .revision-list { margin: 0; padding-left: 1.2em; }
-    .revision-list li { margin: 6px 0; overflow-wrap: anywhere; }
+    .revision-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.83rem; }
+    .revision-table th { background: var(--active); color: var(--navy); }
+    .revision-table th, .revision-table td { border-bottom: 1px solid var(--line); padding: 7px; vertical-align: top; overflow-wrap: anywhere; }
+    .revision-table .file-links a { display: inline-block; margin: 0 0.45em 3px 0; white-space: nowrap; }
+    .revision-table small { display: block; }
+    #revision-details > summary { min-height: 44px; align-content: center; }
     .future { color: var(--warning); font-weight: 650; }
     footer { padding-bottom: 28px; font-size: 0.83rem; color: var(--muted); }
     footer p { margin: 0 0 5px; }
@@ -120,7 +142,32 @@
         <div class="presets" id="presets" role="group" aria-label="分野別の法令パック"></div>
         <p class="field-note small" id="storage-status" role="status">最後に選んだパックと、パックごとの法令の組み合わせをこのブラウザに自動保存します。</p>
 
+        <details class="saved-packs" id="saved-packs">
+          <summary>マイパックを保存・呼び出す</summary>
+          <form id="save-pack-form">
+            <label for="pack-name">パック名</label>
+            <div class="field-row">
+              <input id="pack-name" type="text" placeholder="例　特許・営業秘密デモ用" maxlength="60" required>
+              <button class="secondary" id="save-pack" type="submit">保存</button>
+            </div>
+          </form>
+          <form id="load-pack-form">
+            <label for="saved-pack-choice">保存したパック</label>
+            <div class="field-row">
+              <select class="picker-select" id="saved-pack-choice" required>
+                <option value="">保存したパックを選ぶ</option>
+              </select>
+              <button class="secondary" id="load-pack" type="submit" disabled>開く</button>
+            </div>
+          </form>
+          <div class="saved-actions">
+            <button class="secondary" id="update-pack" type="button" hidden>開いているマイパックを更新</button>
+          </div>
+          <p class="field-note small" id="pack-status" role="status"></p>
+        </details>
+
         <div class="selected">
+          <p class="small" id="selection-context" hidden></p>
           <div class="row-title">
             <h3>選択中の法令</h3>
             <span class="small" id="law-count" aria-live="polite"></span>
@@ -177,6 +224,12 @@
           </div>
           <button class="primary" id="generate" type="submit">Markdownを生成</button>
         </form>
+        <button class="secondary share-button" id="share-pack" type="button">この法令セットのリンクをコピー</button>
+        <div id="share-field" class="share-field" hidden>
+          <label for="share-url">共有リンク</label>
+          <input id="share-url" type="text" readonly>
+        </div>
+        <p class="field-note small" id="share-status" role="status"></p>
         <div class="status" id="status" role="status" aria-atomic="true"></div>
         <ul class="error-list" id="errors"></ul>
 
@@ -184,8 +237,13 @@
           <h3>ダウンロード</h3>
           <ul class="output-list" id="output-list"></ul>
           <details id="revision-details">
-            <summary>収録した法令と施行日</summary>
-            <ul class="revision-list" id="revisions"></ul>
+            <summary>収録法令・施行日・収録ファイル</summary>
+            <table class="revision-table">
+              <thead>
+                <tr><th scope="col">収録法令</th><th scope="col">改正版の施行日</th><th scope="col">ファイル</th></tr>
+              </thead>
+              <tbody id="revisions"></tbody>
+            </table>
           </details>
         </div>
       </section>
@@ -304,7 +362,29 @@
     const laws = new Map();
     const storageKey = "law-pack-generator:selections:v1";
     const selections = new Map();
+    const namedKey = "law-pack-generator:named-packs:v1";
+    let savedPacks = new Map();
     let selectedPreset = 0;
+    let openedSet = null;
+
+    function validEntries(entries) {
+      return Array.isArray(entries) && entries.every((entry) =>
+        Array.isArray(entry) && entry.length === 2 && typeof entry[0] === "string" &&
+        lawIdPattern.test(entry[0]) && typeof entry[1] === "string" && entry[1].trim()
+      );
+    }
+
+    function normalizeEntries(entries) {
+      return [...new Map(entries.map(([id, title]) => [id.toUpperCase(), title]))];
+    }
+
+    function validBranch(branch) {
+      return Object.hasOwn(branchName, branch);
+    }
+
+    function activeBranch() {
+      return new FormData(exportForm).get("branch");
+    }
 
     function storageError() {
       byId("storage-status").textContent = "このブラウザでは選択を保存できません。現在の選択でMarkdownは作成できます。";
@@ -327,25 +407,50 @@
       if (!saved || typeof saved !== "object" || !saved.packs || typeof saved.packs !== "object") return;
       for (const preset of presets) {
         const entries = saved.packs[preset.filename];
-        if (Array.isArray(entries) && entries.every((entry) =>
-          Array.isArray(entry) && entry.length === 2 && typeof entry[0] === "string" &&
-          lawIdPattern.test(entry[0]) && typeof entry[1] === "string" && entry[1].trim()
-        )) {
-          selections.set(preset.filename, [...new Map(entries.map(([id, title]) => [id.toUpperCase(), title]))]);
-        }
+        if (validEntries(entries)) selections.set(preset.filename, normalizeEntries(entries));
       }
       const active = presets.findIndex((preset) => preset.filename === saved.activePack);
       if (active >= 0) selectedPreset = active;
+      const working = saved.working;
+      if (working && savedPacks.has(working.name) && validBranch(working.branch) && validEntries(working.entries)) {
+        return { ...working, entries: normalizeEntries(working.entries) };
+      }
     }
 
     function saveSelection() {
+      if (openedSet?.type === "shared") return;
       const activePack = presets[selectedPreset].filename;
-      selections.set(activePack, [...laws]);
+      const data = { activePack, packs: null };
+      if (openedSet?.type === "named") {
+        data.working = { name: openedSet.name, branch: activeBranch(), entries: [...laws] };
+      } else {
+        selections.set(activePack, [...laws]);
+      }
+      data.packs = Object.fromEntries(selections);
       try {
-        localStorage.setItem(storageKey, JSON.stringify({ activePack, packs: Object.fromEntries(selections) }));
+        localStorage.setItem(storageKey, JSON.stringify(data));
       } catch {
         storageError();
       }
+    }
+
+    function readNamedPacks() {
+      const raw = localStorage.getItem(namedKey);
+      let entries;
+      try {
+        entries = JSON.parse(raw);
+      } catch {
+        return new Map();
+      }
+      if (!Array.isArray(entries)) return new Map();
+      const result = new Map();
+      for (const pack of entries) {
+        if (pack && typeof pack.name === "string" && pack.name.trim() && pack.name.length <= 60 &&
+            validBranch(pack.branch) && validEntries(pack.entries) && pack.entries.length) {
+          result.set(pack.name, { branch: pack.branch, entries: normalizeEntries(pack.entries) });
+        }
+      }
+      return result;
     }
 
     function parseLawId(value) {
@@ -499,10 +604,12 @@
       const separator = "\n\n---\n\n";
       const parts = [];
       let current = prefix;
+      let lawIds = [];
 
       function flush() {
-        if (current !== prefix) parts.push(current);
+        if (current !== prefix) parts.push({ text: current, lawIds });
         current = prefix;
+        lawIds = [];
       }
 
       for (const law of documents) {
@@ -511,6 +618,7 @@
         if (whole.length <= limit - prefix.length) {
           if (current.length + whole.length > limit) flush();
           current += whole;
+          lawIds.push(law.id);
           continue;
         }
         flush();
@@ -521,6 +629,7 @@
           if (available < 2) throw new Error("出典情報を収めるには文字数上限を増やしてください。");
           const size = remainder.length > available ? findCut(remainder, available) : remainder.length;
           current += header + remainder.slice(0, size) + separator;
+          lawIds.push(law.id);
           remainder = remainder.slice(size);
           if (remainder.length) {
             flush();
@@ -539,6 +648,8 @@
       byId("output-list").replaceChildren();
       byId("revisions").replaceChildren();
       byId("revision-details").open = false;
+      byId("share-field").hidden = true;
+      byId("share-status").textContent = "";
       status.textContent = "";
       status.dataset.kind = "";
       errors.replaceChildren();
@@ -565,8 +676,13 @@
       }
       if (laws.has(lawPicker.value)) lawPicker.value = "";
       pickerAdd.disabled = !lawPicker.value;
-      resetPreset.disabled = !hasEditedPreset();
+      resetPreset.disabled = Boolean(openedSet) || !hasEditedPreset();
       resetPreset.textContent = presets[selectedPreset].custom ? "選択をすべて外す" : "パックの初期構成に戻す";
+      byId("share-pack").disabled = laws.size === 0;
+      byId("save-pack").disabled = laws.size === 0;
+      byId("load-pack").disabled = !savedPacks.has(byId("saved-pack-choice").value);
+      byId("update-pack").hidden = openedSet?.type !== "named";
+      byId("update-pack").disabled = laws.size === 0;
     }
 
     function registerLaw(id) {
@@ -617,47 +733,175 @@
       syncPicker();
     }
 
-    function selectPreset(index) {
-      selectedPreset = index;
-      const preset = presets[index];
+    function clearSharedHash() {
+      const params = new URLSearchParams(location.hash.slice(1));
+      if (params.has("laws")) history.replaceState(history.state, "", location.pathname + location.search);
+    }
+
+    function applySet(entries) {
       laws.clear();
-      for (const [id, title] of selections.get(preset.filename) ?? preset.laws) laws.set(id, title);
-      saveSelection();
+      for (const [id, title] of entries) laws.set(id, title);
       for (const [i, button] of [...byId("presets").children].entries()) {
-        button.setAttribute("aria-pressed", String(index === i));
+        button.setAttribute("aria-pressed", String(!openedSet && selectedPreset === i));
       }
+      const context = byId("selection-context");
+      context.hidden = !openedSet;
+      context.textContent = openedSet?.type === "shared" ? "共有リンクの法令セット" : openedSet?.name ?? "";
       lawPicker.value = "";
       addStatus.classList.remove("error");
       addStatus.textContent = "";
+      byId("pack-status").textContent = "";
       clearResults();
+      saveSelection();
       renderLaws();
+    }
+
+    function selectPreset(index) {
+      selectedPreset = index;
+      openedSet = null;
+      clearSharedHash();
+      const preset = presets[index];
+      applySet(selections.get(preset.filename) ?? preset.laws);
+    }
+
+    function openNamedPack(name, pack) {
+      if (!pack) return;
+      clearSharedHash();
+      openedSet = { type: "named", name };
+      exportForm.querySelector('input[value="' + pack.branch + '"]').checked = true;
+      applySet(pack.entries);
+    }
+
+    function refreshNamedOptions(selected = "") {
+      const select = byId("saved-pack-choice");
+      select.replaceChildren();
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = savedPacks.size ? "保存したパックを選ぶ" : "保存したパックはありません";
+      select.append(placeholder);
+      for (const name of savedPacks.keys()) {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        select.append(option);
+      }
+      select.value = savedPacks.has(selected) ? selected : "";
+      byId("load-pack").disabled = !select.value;
+    }
+
+    function writeNamedPack(name, update) {
+      const note = byId("pack-status");
+      if (!laws.size) return false;
+      if (!name) {
+        note.textContent = "パック名を入力してください。";
+        return false;
+      }
+      try {
+        const current = readNamedPacks();
+        if (current.has(name) && !update) {
+          note.textContent = "同じ名前のパックがあります。別の名前にするか、保存したパックを開いて更新してください。";
+          return false;
+        }
+        current.set(name, { branch: activeBranch(), entries: [...laws] });
+        localStorage.setItem(namedKey, JSON.stringify([...current].map(([packName, pack]) => ({ name: packName, ...pack }))));
+        savedPacks = current;
+      } catch {
+        storageError();
+        note.textContent = "マイパックを保存できませんでした。";
+        return false;
+      }
+      refreshNamedOptions(name);
+      note.textContent = "「" + name + "」を" + (update ? "更新しました。" : "保存しました。");
+      return true;
+    }
+
+    function readSharedLink() {
+      const params = new URLSearchParams(location.hash.slice(1));
+      if (!params.has("laws")) return null;
+      const ids = (params.get("laws") ?? "").split(",");
+      const edition = params.get("edition");
+      if (!validBranch(edition) || !ids.every((id) => lawIdPattern.test(id))) return false;
+      return { branch: edition, entries: [...new Set(ids.map((id) => id.toUpperCase()))].map((id) => [id, catalog.get(id) ?? id]) };
+    }
+
+    function openSharedSet(pack) {
+      openedSet = { type: "shared" };
+      exportForm.querySelector('input[value="' + pack.branch + '"]').checked = true;
+      applySet(pack.entries);
+    }
+
+    function showInvalidShare() {
+      byId("share-status").textContent = "共有リンクの法令または版を読み取れませんでした。";
+    }
+
+    async function copyShareLink() {
+      if (!laws.size) return;
+      const params = new URLSearchParams({ laws: [...laws.keys()].join(","), edition: activeBranch() });
+      const url = new URL(location.href);
+      url.search = "";
+      url.hash = params.toString();
+      const text = url.toString();
+      const note = byId("share-status");
+      byId("share-field").hidden = true;
+      try {
+        await navigator.clipboard.writeText(text);
+        note.textContent = "リンクをコピーしました。";
+      } catch {
+        const input = byId("share-url");
+        input.value = text;
+        byId("share-field").hidden = false;
+        input.focus();
+        input.select();
+        note.textContent = "表示したリンクをコピーしてください。";
+      }
     }
 
     function showFiles(parts, documents, branch) {
       const preset = presets[selectedPreset];
-      const name = preset.filename + (!preset.custom && hasEditedPreset() ? "_編集" : "") + (branch === "upcoming" ? "_upcoming" : "");
+      const stem = openedSet ? "11_自由選択" : preset.filename + (!preset.custom && hasEditedPreset() ? "_編集" : "");
+      const name = stem + (branch === "upcoming" ? "_upcoming" : "");
+      const lawFiles = new Map();
       for (const [i, part] of parts.entries()) {
-        const filename = name + (parts.length > 1 ? "_part" + (i + 1) : "") + ".md";
-        const url = URL.createObjectURL(new Blob([part], { type: "text/markdown;charset=utf-8" }));
+        const label = parts.length > 1 ? "part" + (i + 1) + ".md" : "Markdown";
+        const filename = name + (parts.length > 1 ? "_" + label : ".md");
+        const url = URL.createObjectURL(new Blob([part.text], { type: "text/markdown;charset=utf-8" }));
         downloadUrls.push(url);
         const link = document.createElement("a");
         link.href = url;
         link.download = filename;
         link.textContent = filename;
         const caption = document.createElement("small");
-        caption.textContent = part.length.toLocaleString("ja-JP") + "文字";
+        caption.textContent = part.text.length.toLocaleString("ja-JP") + "文字";
         const row = document.createElement("li");
         row.append(link, caption);
         byId("output-list").append(row);
+        for (const id of part.lawIds) {
+          if (!lawFiles.has(id)) lawFiles.set(id, []);
+          lawFiles.get(id).push({ filename, label, url });
+        }
       }
       for (const law of documents) {
-        const row = document.createElement("li");
-        const info = document.createElement("span");
-        if (law.future) info.className = "future";
-        info.textContent = "　改正版の施行日 " + law.enforcement;
-        row.append(makeLink(law.official, law.title), info);
+        const row = document.createElement("tr");
+        const title = document.createElement("td");
+        title.append(makeLink(law.official, law.title));
+        const date = document.createElement("td");
+        if (law.future) date.className = "future";
+        date.textContent = law.enforcement;
+        const files = document.createElement("td");
+        files.className = "file-links";
+        for (const { filename, label, url } of lawFiles.get(law.id)) {
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = filename;
+          link.textContent = label;
+          link.title = filename;
+          link.setAttribute("aria-label", law.title + "を収録した " + filename + " をダウンロード");
+          files.append(link);
+        }
+        row.append(title, date, files);
         byId("revisions").append(row);
       }
+      byId("revision-details").open = true;
       byId("results").hidden = false;
     }
 
@@ -684,8 +928,45 @@
       lawPicker.append(group);
     }
 
-    restoreSelections();
-    selectPreset(selectedPreset);
+    try {
+      savedPacks = readNamedPacks();
+    } catch {
+      storageError();
+    }
+    const working = restoreSelections();
+    const shared = readSharedLink();
+    if (shared) {
+      openSharedSet(shared);
+    } else {
+      if (working) openNamedPack(working.name, working);
+      else selectPreset(selectedPreset);
+      if (shared === false) showInvalidShare();
+    }
+    refreshNamedOptions(working?.name);
+    window.addEventListener("hashchange", () => {
+      const next = readSharedLink();
+      if (next) openSharedSet(next);
+      else if (next === false) showInvalidShare();
+      else if (openedSet?.type === "shared") selectPreset(selectedPreset);
+    });
+
+    byId("saved-pack-choice").addEventListener("change", syncPicker);
+    byId("save-pack-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const input = byId("pack-name");
+      if (writeNamedPack(input.value.trim(), false)) input.value = "";
+    });
+    byId("load-pack-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const name = byId("saved-pack-choice").value;
+      openNamedPack(name, savedPacks.get(name));
+      if (savedPacks.has(name)) byId("pack-status").textContent = "「" + name + "」を開きました。";
+    });
+    byId("update-pack").addEventListener("click", () => {
+      if (openedSet?.type === "named") writeNamedPack(openedSet.name, true);
+    });
+    byId("share-pack").addEventListener("click", copyShareLink);
+
     lawPicker.addEventListener("change", syncPicker);
     byId("law-picker-form").addEventListener("submit", (event) => {
       event.preventDefault();
@@ -714,12 +995,15 @@
       addInput.focus();
     });
 
-    exportForm.addEventListener("input", clearResults);
+    exportForm.addEventListener("input", (event) => {
+      clearResults();
+      if (openedSet?.type === "named" && event.target.name === "branch") saveSelection();
+    });
     exportForm.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (!laws.size || byId("generate").disabled) return;
       clearResults();
-      const branch = new FormData(exportForm).get("branch");
+      const branch = activeBranch();
       const limit = byId("limit").valueAsNumber;
       const controls = document.querySelectorAll("button, input, select, fieldset");
       controls.forEach((control) => { control.disabled = true; });
